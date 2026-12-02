@@ -210,7 +210,12 @@ function putPayload(product, { usdRate, brands }) {
       visibility: 4,
       weight,
       extension_attributes: {
-        stock_item: { qty, is_in_stock: qty > 0 }
+        stock_item: {
+          qty,
+          is_in_stock: qty > 0,
+          manage_stock: true,
+          use_config_manage_stock: false
+        }
       },
       custom_attributes: priced.custom
     }
@@ -294,11 +299,52 @@ function orphanOffPayload(sku) {
         sku,
         status: 2,
         extension_attributes: {
-          stock_item: { qty: 0, is_in_stock: false }
+          stock_item: {
+            qty: 0,
+            is_in_stock: false,
+            manage_stock: true,
+            use_config_manage_stock: false
+          }
         }
       }
     }
   };
+}
+
+/**
+ * Magento a veces ignora stock_item dentro del PUT /products/{sku}.
+ * El endpoint stockItems sí deja qty/is_in_stock correctos (probado en TN).
+ * Sin esto, productos sin stock en Zenn siguen vendibles en TN.
+ */
+async function forceRemoteStock(sku, qty) {
+  const targetQty = Math.max(0, Number(qty) || 0);
+  const inStock = targetQty > 0;
+  const si = await tn.request('GET', `/rest/V1/stockItems/${encodeURIComponent(sku)}`, {
+    auth: 'bearer',
+    environment: 'production'
+  });
+  const itemId = si && si.item_id;
+  if (!itemId) {
+    throw new Error(`TN no devolvió item_id de stock para ${sku}`);
+  }
+  const currentQty = Number(si.qty);
+  const currentInStock = Boolean(si.is_in_stock);
+  if (currentQty === targetQty && currentInStock === inStock) {
+    return { sku, qty: targetQty, is_in_stock: inStock, skipped: true, itemId };
+  }
+  await tn.request('PUT', `/rest/V1/products/${encodeURIComponent(sku)}/stockItems/${itemId}`, {
+    auth: 'bearer',
+    environment: 'production',
+    body: {
+      stockItem: {
+        qty: targetQty,
+        is_in_stock: inStock,
+        manage_stock: true,
+        use_config_manage_stock: false
+      }
+    }
+  });
+  return { sku, qty: targetQty, is_in_stock: inStock, skipped: false, itemId };
 }
 
 async function runTnPriceStockSync({ limit, fromRemote } = {}) {
@@ -390,16 +436,48 @@ async function runTnPriceStockSync({ limit, fromRemote } = {}) {
               environment: 'production',
               body: orphanOffPayload(sku).body
             });
+            try { await forceRemoteStock(sku, 0); } catch { /* stockItems best-effort */ }
             orphansOff += 1;
+            await Product.updateOne({ _id: product._id }, {
+              $set: {
+                'tiendaNaranja.sku': sku,
+                'tiendaNaranja.lastSyncAt': new Date(),
+                'tiendaNaranja.lastError': '',
+                'tiendaNaranja.lastRemoteStock': 0,
+                'tiendaNaranja.inVisao': false
+              }
+            });
             fs.appendFileSync(logFile, `${JSON.stringify({ sku, ok: true, hidden: true, message: 'sin precio, oculto' })}\n`);
           } catch (error) {
-            fail += 1;
-            fs.appendFileSync(logFile, `${JSON.stringify({
-              sku,
-              ok: false,
-              hidden: true,
-              message: String(error.message || error).slice(0, 220)
-            })}\n`);
+            // Aunque falle el PUT de ficha, hay que dejar stock 0 si no hay precio/stock vendible.
+            try {
+              await forceRemoteStock(sku, 0);
+              orphansOff += 1;
+              await Product.updateOne({ _id: product._id }, {
+                $set: {
+                  'tiendaNaranja.sku': sku,
+                  'tiendaNaranja.lastSyncAt': new Date(),
+                  'tiendaNaranja.lastError': String(error.message || 'error').slice(0, 240),
+                  'tiendaNaranja.lastRemoteStock': 0,
+                  'tiendaNaranja.inVisao': false
+                }
+              });
+              fs.appendFileSync(logFile, `${JSON.stringify({
+                sku,
+                ok: true,
+                hidden: true,
+                stockForced: true,
+                message: 'PUT falló; stock forzado a 0'
+              })}\n`);
+            } catch (stockError) {
+              fail += 1;
+              fs.appendFileSync(logFile, `${JSON.stringify({
+                sku,
+                ok: false,
+                hidden: true,
+                message: String(stockError.message || error.message || error).slice(0, 220)
+              })}\n`);
+            }
           }
           continue;
         }
@@ -422,7 +500,37 @@ async function runTnPriceStockSync({ limit, fromRemote } = {}) {
               await sleep(400 * attempt);
             }
           }
-          if (lastError) throw lastError;
+          // Stock siempre por stockItems: sin esto TN deja qty viejo aunque el PUT diga ok.
+          let stockForced = null;
+          try {
+            stockForced = await forceRemoteStock(sku, payload.qty);
+          } catch (stockError) {
+            if (lastError) throw lastError;
+            throw stockError;
+          }
+          if (lastError && payload.qty > 0) throw lastError;
+          // Si Zenn no tiene stock, el stockItems a 0 alcanza aunque el PUT de ficha falle (special_price, etc.).
+          if (lastError && payload.qty <= 0) {
+            ok += 1;
+            await Product.updateOne({ _id: product._id }, {
+              $set: {
+                'tiendaNaranja.sku': sku,
+                'tiendaNaranja.environment': 'production',
+                'tiendaNaranja.lastSyncAt': new Date(),
+                'tiendaNaranja.lastError': String(lastError.message || 'error').slice(0, 240),
+                'tiendaNaranja.lastRemoteStock': 0,
+                'tiendaNaranja.inVisao': false
+              }
+            });
+            fs.appendFileSync(logFile, `${JSON.stringify({
+              sku,
+              ok: true,
+              qty: 0,
+              stockForced: true,
+              putFailed: String(lastError.message || lastError).slice(0, 160)
+            })}\n`);
+            continue;
+          }
           ok += 1;
           await Product.updateOne({ _id: product._id }, {
             $set: {
@@ -441,7 +549,8 @@ async function runTnPriceStockSync({ limit, fromRemote } = {}) {
             ok: true,
             price: payload.price,
             special: payload.specialPrice || 0,
-            qty: payload.qty
+            qty: payload.qty,
+            stockForced: Boolean(stockForced && !stockForced.skipped)
           })}\n`);
         } catch (error) {
           fail += 1;
@@ -500,16 +609,29 @@ async function runTnPriceStockSync({ limit, fromRemote } = {}) {
             environment: 'production',
             body: orphanOffPayload(sku).body
           });
+          try { await forceRemoteStock(sku, 0); } catch { /* best-effort */ }
           orphansOff += 1;
           fs.appendFileSync(logFile, `${JSON.stringify({ sku, ok: true, hidden: true, message: 'sin precio de venta' })}\n`);
         } catch (error) {
-          fail += 1;
-          fs.appendFileSync(logFile, `${JSON.stringify({
-            sku,
-            ok: false,
-            hidden: true,
-            message: String(error.message || error).slice(0, 220)
-          })}\n`);
+          try {
+            await forceRemoteStock(sku, 0);
+            orphansOff += 1;
+            fs.appendFileSync(logFile, `${JSON.stringify({
+              sku,
+              ok: true,
+              hidden: true,
+              stockForced: true,
+              message: 'sin precio; stock forzado a 0'
+            })}\n`);
+          } catch (stockError) {
+            fail += 1;
+            fs.appendFileSync(logFile, `${JSON.stringify({
+              sku,
+              ok: false,
+              hidden: true,
+              message: String(stockError.message || error.message || error).slice(0, 220)
+            })}\n`);
+          }
         }
         await sleep(5);
       }
@@ -536,16 +658,28 @@ async function runTnPriceStockSync({ limit, fromRemote } = {}) {
             environment: 'production',
             body: payload.body
           });
+          try { await forceRemoteStock(sku, 0); } catch { /* best-effort */ }
           orphansOff += 1;
           fs.appendFileSync(logFile, `${JSON.stringify({ sku, ok: true, orphanOff: true })}\n`);
         } catch (error) {
-          fail += 1;
-          fs.appendFileSync(logFile, `${JSON.stringify({
-            sku,
-            ok: false,
-            orphanOff: true,
-            message: String(error.message || error).slice(0, 220)
-          })}\n`);
+          try {
+            await forceRemoteStock(sku, 0);
+            orphansOff += 1;
+            fs.appendFileSync(logFile, `${JSON.stringify({
+              sku,
+              ok: true,
+              orphanOff: true,
+              stockForced: true
+            })}\n`);
+          } catch (stockError) {
+            fail += 1;
+            fs.appendFileSync(logFile, `${JSON.stringify({
+              sku,
+              ok: false,
+              orphanOff: true,
+              message: String(stockError.message || error.message || error).slice(0, 220)
+            })}\n`);
+          }
         }
         await sleep(5);
       }
@@ -831,6 +965,7 @@ module.exports = {
   syncProduct,
   startTnScheduleIfEnabled,
   runTnPriceStockSync,
+  forceRemoteStock,
   listRemoteSellerSkus,
   collectExistingSkus,
   listPendingCreates,

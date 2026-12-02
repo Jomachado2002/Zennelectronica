@@ -1913,7 +1913,11 @@ async function healZeroListPrices() {
 /** Precio TN = Zenn ×1.10 y stock 5 si hay saldo, 0 si no. No corta el mirror si TN falla. */
 async function runTnAfterVisaoMirror() {
     if (String(process.env.TN_AFTER_VISAO || '1') === '0') {
-        return { skipped: true };
+        return { skipped: true, reason: 'TN_AFTER_VISAO=0' };
+    }
+    // En el VPS jobs-api es el dueño del sync TN (post-mirror). Evita correrlo dos veces.
+    if (String(process.env.TN_AFTER_VISAO_OWNER || '') === 'jobs-api') {
+        return { skipped: true, reason: 'delegated-to-jobs-api' };
     }
     try {
         const { runTnPriceStockSync } = require('./tiendaNaranjaSyncService');
