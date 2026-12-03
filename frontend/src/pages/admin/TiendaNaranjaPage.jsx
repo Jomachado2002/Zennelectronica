@@ -277,7 +277,8 @@ const TiendaNaranjaPage = () => {
           <p className="mt-2 text-gray-600 max-w-3xl">
             El Excel es solo para productos nuevos (con stock en Zenn y sin ficha en TN): precio
             Zenn + 10% y stock 5; se sube en Carga masiva. Lo ya publicado lo actualiza el worker
-            tras Visão: si el precio de Zenn cambió manda ×1.10; si ya no hay stock en Zenn baja a 0.
+            tras Visão: si el precio de Zenn cambió manda ×1.10; si ya no hay stock baja a 0;
+            también refresca el peso cuando hay cambio.
           </p>
         </div>
 

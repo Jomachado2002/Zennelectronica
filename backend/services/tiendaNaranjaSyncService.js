@@ -186,6 +186,7 @@ function putPayload(product, { usdRate, brands }) {
   const qty = tnStockQty(product);
   const display = tnDisplayPrices(product, usdRate, brands, sku);
   const priced = tnPriceAttributes(display);
+  const weight = Number(formatTnWeight(weightOf(product)));
   const prev = (product && product.tiendaNaranja) || {};
   const lastPrice = Number(prev.lastRemotePrice) || 0;
   const lastStock = prev.lastRemoteStock;
@@ -201,7 +202,7 @@ function putPayload(product, { usdRate, brands }) {
   const priceChanged = !(lastPrice > 0) || Math.abs(lastPrice - targetPrice) >= 1;
   const stockChanged = lastStockNum == null || Number(lastStockNum) !== Number(qty);
 
-  // Nada que hacer: mismo precio y mismo stock → skip.
+  // Nada que hacer: mismo precio y mismo stock → skip (el peso viaja junto si hay cambio).
   if (!priceChanged && !stockChanged) {
     return {
       sku,
@@ -216,11 +217,12 @@ function putPayload(product, { usdRate, brands }) {
     };
   }
 
-  // Solo precio (si varió) + stock/status. Sin peso ni nombre.
+  // Precio (solo si varió) + stock/status + peso (por si cambia o hace falta más adelante).
   const body = {
     product: {
       sku,
       status: qty > 0 ? 1 : 2,
+      weight,
       extension_attributes: {
         stock_item: {
           qty,
