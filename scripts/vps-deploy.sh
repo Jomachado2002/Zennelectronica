@@ -32,19 +32,21 @@ mkdir -p "$(dirname "$LOG")"
     bash "$ZENN_ROOT/scripts/install-jobs-deploy.sh" || true
   fi
 
-  LOCK="${TMPDIR:-/tmp}/zenn-catalog-pdf.lock"
-  if [ -f "$LOCK" ] && [ "${FORCE_JOBS_RESTART:-0}" != "1" ]; then
-    echo ">> skip pm2 restart: hay un PDF en curso (FORCE_JOBS_RESTART=1 para forzar)"
-  else
-    echo ">> pm2 restart zenn-jobs"
-    pm2 restart zenn-jobs --update-env
+  # Siempre reiniciar: si no, queda el proceso viejo sin TN post-Visão.
+  if [ -f "${TMPDIR:-/tmp}/zenn-catalog-pdf.lock" ]; then
+    echo ">> aviso: había PDF lock; reinicio igual para aplicar TN"
   fi
-  sleep 6
+  echo ">> pm2 restart zenn-jobs"
+  pm2 restart zenn-jobs --update-env || pm2 restart all --update-env || true
+  sleep 8
+  pm2 list || true
   curl -sS --max-time 10 http://127.0.0.1:8787/health || true
   echo ""
   curl -sS --max-time 10 http://127.0.0.1:8787/ || true
   echo ""
   echo "========== fin $(date -Iseconds) =========="
 } >>"$LOG" 2>&1
+# redeploy 2026-12-03T01:08:00Z
+# redeploy force-restart
 
 # redeploy 2026-12-03T01:08:17Z
