@@ -32,15 +32,28 @@ mkdir -p "$(dirname "$LOG")"
     ls -la "$JOBS_DIR" 2>/dev/null | head -5 || true
   fi
 
+  # Overlay desde Zennelectronica: no depende del remote de jobs-api.
+  OVERLAY="$ZENN_ROOT/scripts/jobs-api-overlays"
+  if [ -f "$OVERLAY/server.js" ]; then
+    echo ">> copiando overlay server.js → $JOBS_DIR/server.js"
+    mkdir -p "$JOBS_DIR/services"
+    cp -f "$OVERLAY/server.js" "$JOBS_DIR/server.js"
+    if [ -f "$OVERLAY/services/workerReportService.js" ]; then
+      cp -f "$OVERLAY/services/workerReportService.js" "$JOBS_DIR/services/workerReportService.js"
+      echo ">> overlay workerReportService.js OK"
+    fi
+  else
+    echo ">> sin overlay en $OVERLAY"
+  fi
+
   if [ -x "$ZENN_ROOT/scripts/install-jobs-deploy.sh" ]; then
     echo ">> asegurar POST /deploy en jobs-api"
     bash "$ZENN_ROOT/scripts/install-jobs-deploy.sh" || true
   fi
 
-  # Copiar server/report desde el repo jobs-api al path de ejecución si existen
   if [ -f "$JOBS_DIR/server.js" ]; then
-    echo ">> server.js mtime $(stat -c %y "$JOBS_DIR/server.js" 2>/dev/null || stat -f %Sm "$JOBS_DIR/server.js" 2>/dev/null || echo '?')"
-    grep -n "TN post-Visão\|ensureTnAfterMirror\|POST /deploy" "$JOBS_DIR/server.js" | head -10 || true
+    echo ">> server.js markers:"
+    grep -n "TN post-Visão\|ensureTnAfterMirror\|POST /deploy\|startTnBackupSchedule" "$JOBS_DIR/server.js" | head -15 || true
   fi
 
   if [ -f "${TMPDIR:-/tmp}/zenn-catalog-pdf.lock" ]; then

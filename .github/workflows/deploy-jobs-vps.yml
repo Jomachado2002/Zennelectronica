@@ -7,6 +7,7 @@ on:
       - 'backend/**'
       - 'scripts/vps-deploy.sh'
       - 'scripts/install-jobs-deploy.sh'
+      - 'scripts/jobs-api-overlays/**'
       - '.github/workflows/deploy-jobs-vps.yml'
   workflow_dispatch:
 
