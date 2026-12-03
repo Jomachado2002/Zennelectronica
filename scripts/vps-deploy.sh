@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Actualiza /root/zenn (repo Zennelectronica) y reinicia zenn-jobs.
+# Actualiza /root/zenn (repo Zennelectronica) + jobs-api y reinicia zenn-jobs.
 set -euo pipefail
 
 ZENN_ROOT="${ZENN_ROOT:-/root/zenn}"
@@ -12,13 +12,16 @@ mkdir -p "$(dirname "$LOG")"
   cd "$ZENN_ROOT"
   git fetch origin
   git pull --ff-only origin main || git pull --ff-only origin master
+  echo ">> zenn HEAD $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
 
-  # jobs-api es repo aparte (TN post-Visão + correo viven ahí). Siempre actualizarlo.
+  # jobs-api es repo aparte (TN post-Visão + correo viven ahí). Siempre alinear a origin.
   if [ -d "$JOBS_DIR/.git" ] && [ "${JOBS_API_PULL:-1}" != "0" ]; then
-    echo ">> pull jobs-api (repo anidado)"
+    echo ">> sync jobs-api → origin/main"
     cd "$JOBS_DIR"
-    git fetch origin || true
-    git pull --ff-only origin main || git pull --ff-only origin master || true
+    git fetch origin
+    git checkout main 2>/dev/null || git checkout master 2>/dev/null || true
+    git reset --hard origin/main 2>/dev/null || git reset --hard origin/master
+    echo ">> jobs-api HEAD $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
     cd "$ZENN_ROOT"
   else
     echo ">> skip pull jobs-api"
@@ -30,14 +33,16 @@ mkdir -p "$(dirname "$LOG")"
   fi
 
   LOCK="${TMPDIR:-/tmp}/zenn-catalog-pdf.lock"
-  if [ -f "$LOCK" ]; then
-    echo ">> skip pm2 restart: hay un PDF en curso (el job queda en disco)"
+  if [ -f "$LOCK" ] && [ "${FORCE_JOBS_RESTART:-0}" != "1" ]; then
+    echo ">> skip pm2 restart: hay un PDF en curso (FORCE_JOBS_RESTART=1 para forzar)"
   else
     echo ">> pm2 restart zenn-jobs"
     pm2 restart zenn-jobs --update-env
   fi
   sleep 6
   curl -sS --max-time 10 http://127.0.0.1:8787/health || true
+  echo ""
+  curl -sS --max-time 10 http://127.0.0.1:8787/ || true
   echo ""
   echo "========== fin $(date -Iseconds) =========="
 } >>"$LOG" 2>&1
