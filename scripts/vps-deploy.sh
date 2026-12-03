@@ -91,3 +91,5 @@ mkdir -p "$(dirname "$LOG")"
 # force-tn 20261203012606
 
 # restore-weight-deploy 20261203013225
+
+# kick2 013334
