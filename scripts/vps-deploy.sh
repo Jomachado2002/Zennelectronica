@@ -61,8 +61,13 @@ mkdir -p "$(dirname "$LOG")"
     rm -f "${TMPDIR:-/tmp}/zenn-catalog-pdf.lock" || true
   fi
 
-  echo ">> pm2 restart zenn-jobs"
-  pm2 restart zenn-jobs --update-env || pm2 restart all --update-env || true
+  echo ">> pm2 stop/start forzados (un scrape largo bloquea restart graceful)"
+  pm2 stop zenn-jobs --force || true
+  sleep 2
+  # Matar chrome/puppeteer huérfanos del scrape si quedaron
+  pkill -f 'chrome.*visao|puppeteer|chromium' 2>/dev/null || true
+  sleep 1
+  pm2 start zenn-jobs --update-env || pm2 restart zenn-jobs --update-env --force || pm2 restart all --update-env || true
   sleep 8
   pm2 list || true
   echo ">> health:"
