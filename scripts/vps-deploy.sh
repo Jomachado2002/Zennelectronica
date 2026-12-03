@@ -13,16 +13,15 @@ mkdir -p "$(dirname "$LOG")"
   git fetch origin
   git pull --ff-only origin main || git pull --ff-only origin master
 
-  # jobs-api es un repo aparte; no hace falta pull para deploy de Zennelectronica.
-  # Para actualizarlo: JOBS_API_PULL=1 en el .env del worker.
-  if [ "${JOBS_API_PULL:-0}" = "1" ] && [ -d "$JOBS_DIR/.git" ]; then
+  # jobs-api es repo aparte (TN post-Visão + correo viven ahí). Siempre actualizarlo.
+  if [ -d "$JOBS_DIR/.git" ] && [ "${JOBS_API_PULL:-1}" != "0" ]; then
     echo ">> pull jobs-api (repo anidado)"
     cd "$JOBS_DIR"
     git fetch origin || true
     git pull --ff-only origin main || git pull --ff-only origin master || true
     cd "$ZENN_ROOT"
   else
-    echo ">> skip pull jobs-api (usa el código local del VPS)"
+    echo ">> skip pull jobs-api"
   fi
 
   if [ -x "$ZENN_ROOT/scripts/install-jobs-deploy.sh" ]; then
