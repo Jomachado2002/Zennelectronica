@@ -83,3 +83,5 @@ mkdir -p "$(dirname "$LOG")"
 # kick 20261203011152
 
 # force-kick 20261203011336
+
+# kill-kick 20261203011532
