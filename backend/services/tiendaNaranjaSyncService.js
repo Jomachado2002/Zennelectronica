@@ -186,7 +186,6 @@ function putPayload(product, { usdRate, brands }) {
   const qty = tnStockQty(product);
   const display = tnDisplayPrices(product, usdRate, brands, sku);
   const priced = tnPriceAttributes(display);
-  const weight = Number(formatTnWeight(weightOf(product)));
   const prev = (product && product.tiendaNaranja) || {};
   const lastPrice = Number(prev.lastRemotePrice) || 0;
   const lastStock = prev.lastRemoteStock;
@@ -217,12 +216,11 @@ function putPayload(product, { usdRate, brands }) {
     };
   }
 
+  // Solo precio (si varió) + stock/status. Sin peso ni nombre.
   const body = {
     product: {
       sku,
       status: qty > 0 ? 1 : 2,
-      visibility: 4,
-      weight,
       extension_attributes: {
         stock_item: {
           qty,

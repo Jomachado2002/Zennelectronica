@@ -275,10 +275,9 @@ const TiendaNaranjaPage = () => {
             Tienda Naranja
           </h1>
           <p className="mt-2 text-gray-600 max-w-3xl">
-            El Excel es solo para productos nuevos: con stock en Zenn y sin ficha en Tienda Naranja.
-            Cada uno va a la hoja de su categoría, con precio Zenn + 10%, promo de 3 días si hay
-            precio anterior, y stock 5. Ese archivo se sube en Carga masiva de TN. Lo que ya está
-            publicado lo actualiza el worker (precio ×1.10 y stock 5 o 0) después de Visão y cada 6 horas.
+            El Excel es solo para productos nuevos (con stock en Zenn y sin ficha en TN): precio
+            Zenn + 10% y stock 5; se sube en Carga masiva. Lo ya publicado lo actualiza el worker
+            tras Visão: si el precio de Zenn cambió manda ×1.10; si ya no hay stock en Zenn baja a 0.
           </p>
         </div>
 
@@ -367,9 +366,9 @@ const TiendaNaranjaPage = () => {
             <div>
               <h2 className="text-lg font-semibold text-gray-900">Faltan en Tienda Naranja</h2>
               <p className="text-sm text-gray-600">
-                Con stock en Zenn y sin ficha en TN. El Excel de arriba trae solo esta lista,
-                cada producto en la hoja de su categoría. Lo que ya está en TN lo actualiza el
-                worker al terminar Visão: precio +10% y stock 0 si ya no hay saldo.
+                Con stock en Zenn y sin ficha en TN. El botón de Excel arma la plantilla solo
+                con esta lista (una hoja por categoría). El worker no crea altas: solo actualiza
+                precio si varió y stock 5→0.
               </p>
             </div>
             <p className="text-2xl font-semibold text-gray-900">{pendientes?.total ?? estado?.pendingCreateCount ?? '—'}</p>
