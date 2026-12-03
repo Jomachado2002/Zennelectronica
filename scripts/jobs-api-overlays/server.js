@@ -334,6 +334,7 @@ async function main() {
     res.json({
       ok: true,
       service: 'zenn-jobs-api',
+      version: 'tn-post-visao-1',
       scrapeRunning: scrapeJob.running,
       time: new Date().toISOString(),
     });
@@ -448,6 +449,7 @@ async function main() {
   app.get('/', (_req, res) => {
     res.json({
       service: 'zenn-jobs-api',
+      version: 'tn-post-visao-1',
       endpoints: [
         'GET /health',
         'POST /run',
