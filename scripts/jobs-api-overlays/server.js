@@ -430,20 +430,19 @@ async function main() {
   });
 
   app.post('/deploy', requireSecret, (req, res) => {
-    const script = process.env.JOBS_DEPLOY_SCRIPT || path.join(__dirname, 'scripts/vps-deploy.sh');
+    const script = process.env.JOBS_DEPLOY_SCRIPT || '/root/zenn/scripts/vps-deploy.sh';
     if (!fs.existsSync(script)) {
       return res.status(500).json({ ok: false, error: `No existe ${script}` });
     }
     res.status(202).json({ ok: true, accepted: true, message: 'Deploy encolado (git pull + pm2 restart)' });
-    setTimeout(() => {
-      const child = spawn('bash', [script], {
-        detached: true,
-        stdio: 'ignore',
-        env: process.env,
-      });
-      child.unref();
-      console.log('[jobs-api] deploy lanzado', script);
-    }, 400);
+    // nohup: el script se mata a sí mismo al hacer pm2 stop de este proceso.
+    const child = spawn(
+      'bash',
+      ['-c', `nohup bash ${JSON.stringify(script)} >>/root/zenn/logs/jobs-deploy.log 2>&1 &`],
+      { detached: true, stdio: 'ignore', env: process.env }
+    );
+    child.unref();
+    console.log('[jobs-api] deploy nohup lanzado', script);
   });
 
   app.get('/', (_req, res) => {

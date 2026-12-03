@@ -50,11 +50,13 @@ if (!s.includes("app.post('/deploy'")) {
       return res.status(500).json({ ok: false, error: 'No existe ' + script });
     }
     res.status(202).json({ ok: true, accepted: true, message: 'Deploy encolado' });
-    setTimeout(() => {
-      const child = spawn('bash', [script], { detached: true, stdio: 'ignore', env: process.env });
-      child.unref();
-      console.log('[jobs-api] deploy lanzado', script);
-    }, 400);
+    const child = spawn(
+      'bash',
+      ['-c', `nohup bash ${JSON.stringify(script)} >>/root/zenn/logs/jobs-deploy.log 2>&1 &`],
+      { detached: true, stdio: 'ignore', env: process.env }
+    );
+    child.unref();
+    console.log('[jobs-api] deploy nohup lanzado', script);
   });
 `;
   const needle = "  app.get('/', (_req, res) => {";
