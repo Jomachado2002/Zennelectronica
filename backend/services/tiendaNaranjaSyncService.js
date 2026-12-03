@@ -187,25 +187,39 @@ function putPayload(product, { usdRate, brands }) {
   const display = tnDisplayPrices(product, usdRate, brands, sku);
   const priced = tnPriceAttributes(display);
   const weight = Number(formatTnWeight(weightOf(product)));
-  // Magento rechaza special_price en la raíz del producto
-  // ("%fieldName" / SpecialPrice is not supported). Va solo como custom attribute.
-  // El POST /mpapi/sellers/me/addproduct de la doc v3.0 responde ReCaptcha, no sirve para el worker.
+  const prev = (product && product.tiendaNaranja) || {};
+  const lastPrice = Number(prev.lastRemotePrice) || 0;
+  const lastStock = prev.lastRemoteStock;
+  const lastStockNum = lastStock == null || lastStock === '' ? null : Number(lastStock);
+
   // Sin un precio mayor a 0 no se manda precio: el producto se oculta.
   if (!priced) {
     return { sku, price: 0, specialPrice: 0, qty, hide: true, body: orphanOffPayload(sku).body };
   }
-  const name = String(product.productName || '')
-    .replace(/(\d)\s*"/g, '$1 pulg.')
-    .replace(/"/g, '')
-    .replace(/[\u0000-\u001f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 180);
+
+  const targetPrice = priced.price;
+  // Solo mandar precio si cambió vs lo último enviado a TN (venta Zenn × 1.10).
+  const priceChanged = !(lastPrice > 0) || Math.abs(lastPrice - targetPrice) >= 1;
+  const stockChanged = lastStockNum == null || Number(lastStockNum) !== Number(qty);
+
+  // Nada que hacer: mismo precio y mismo stock → skip.
+  if (!priceChanged && !stockChanged) {
+    return {
+      sku,
+      price: targetPrice,
+      specialPrice: priced.promo ? priced.specialPrice : targetPrice,
+      qty,
+      hide: false,
+      skip: true,
+      priceChanged: false,
+      stockChanged: false,
+      body: null
+    };
+  }
+
   const body = {
     product: {
       sku,
-      name: name || undefined,
-      price: priced.price,
       status: qty > 0 ? 1 : 2,
       visibility: 4,
       weight,
@@ -216,17 +230,25 @@ function putPayload(product, { usdRate, brands }) {
           manage_stock: true,
           use_config_manage_stock: false
         }
-      },
-      custom_attributes: priced.custom
+      }
     }
   };
-  assertPositivePrices(body);
+
+  if (priceChanged) {
+    body.product.price = targetPrice;
+    body.product.custom_attributes = priced.custom;
+    assertPositivePrices(body);
+  }
+
   return {
     sku,
-    price: priced.price,
-    specialPrice: priced.promo ? priced.specialPrice : priced.price,
+    price: targetPrice,
+    specialPrice: priced.promo ? priced.specialPrice : targetPrice,
     qty,
     hide: false,
+    skip: false,
+    priceChanged,
+    stockChanged,
     body
   };
 }
@@ -429,6 +451,16 @@ async function runTnPriceStockSync({ limit, fromRemote } = {}) {
           continue;
         }
         const payload = putPayload(product, { usdRate, brands });
+        if (payload.skip) {
+          skipped += 1;
+          fs.appendFileSync(logFile, `${JSON.stringify({
+            sku,
+            ok: true,
+            skipped: true,
+            message: 'sin cambio de precio ni stock'
+          })}\n`);
+          continue;
+        }
         if (payload.hide || !(payload.price > 0)) {
           try {
             await tn.request('PUT', `/rest/V1/products/${encodeURIComponent(sku)}`, {
@@ -532,23 +564,26 @@ async function runTnPriceStockSync({ limit, fromRemote } = {}) {
             continue;
           }
           ok += 1;
-          await Product.updateOne({ _id: product._id }, {
-            $set: {
-              'tiendaNaranja.sku': sku,
-              'tiendaNaranja.entityId': String(saved.id || (product.tiendaNaranja && product.tiendaNaranja.entityId) || ''),
-              'tiendaNaranja.environment': 'production',
-              'tiendaNaranja.lastSyncAt': new Date(),
-              'tiendaNaranja.lastError': '',
-              'tiendaNaranja.lastRemotePrice': payload.specialPrice || payload.price,
-              'tiendaNaranja.lastRemoteStock': payload.qty,
-              'tiendaNaranja.inVisao': payload.qty > 0
-            }
-          });
+          const setDoc = {
+            'tiendaNaranja.sku': sku,
+            'tiendaNaranja.entityId': String(saved?.id || (product.tiendaNaranja && product.tiendaNaranja.entityId) || ''),
+            'tiendaNaranja.environment': 'production',
+            'tiendaNaranja.lastSyncAt': new Date(),
+            'tiendaNaranja.lastError': '',
+            'tiendaNaranja.lastRemoteStock': payload.qty,
+            'tiendaNaranja.inVisao': payload.qty > 0
+          };
+          if (payload.priceChanged) {
+            setDoc['tiendaNaranja.lastRemotePrice'] = payload.specialPrice || payload.price;
+          }
+          await Product.updateOne({ _id: product._id }, { $set: setDoc });
           fs.appendFileSync(logFile, `${JSON.stringify({
             sku,
             ok: true,
-            price: payload.price,
-            special: payload.specialPrice || 0,
+            price: payload.priceChanged ? payload.price : undefined,
+            priceChanged: Boolean(payload.priceChanged),
+            stockChanged: Boolean(payload.stockChanged),
+            special: payload.priceChanged ? (payload.specialPrice || 0) : undefined,
             qty: payload.qty,
             stockForced: Boolean(stockForced && !stockForced.skipped)
           })}\n`);
