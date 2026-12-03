@@ -46,3 +46,5 @@ mkdir -p "$(dirname "$LOG")"
   echo ""
   echo "========== fin $(date -Iseconds) =========="
 } >>"$LOG" 2>&1
+
+# redeploy 2026-12-03T01:08:17Z
