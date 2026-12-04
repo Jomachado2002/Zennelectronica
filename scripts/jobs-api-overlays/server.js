@@ -213,6 +213,8 @@ async function runMirror(label, { quick, trigger = 'manual', logId = null }) {
       productsErrors: s.productsErrors,
       stockCleanupCount: report.stockCleanupCount ?? 0,
       catalogPlates: s.catalogPlates || null,
+      // runTnPriceStockSync usa `skipped` como contador numérico de SKUs omitidos.
+      // Solo marcar corrida omitida si vino reason o skipped === true (quick / env / delegado).
       tiendaNaranja: tn && {
         ok: tn.ok,
         fail: tn.fail,
@@ -220,9 +222,10 @@ async function runMirror(label, { quick, trigger = 'manual', logId = null }) {
         orphansOff: tn.orphansOff,
         remoteCount: tn.remoteCount,
         pendingCreate: tn.pendingCreate,
+        omittedSkus: typeof tn.skipped === 'number' ? tn.skipped : 0,
         message: tn.message || null,
         seconds: tn.seconds || null,
-        skipped: Boolean(tn.skipped),
+        skipped: tn.skipped === true || Boolean(tn.reason),
         reason: tn.reason || null
       }
     };

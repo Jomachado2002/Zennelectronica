@@ -89,7 +89,7 @@ function tnBlock(summary) {
     return `<h2 style="font-size:16px;margin-top:24px">Tienda Naranja</h2>
       <p style="color:#b45309">No se registró sync TN en esta corrida.</p>`;
   }
-  if (tn.skipped) {
+  if (tn.skipped === true) {
     return `<h2 style="font-size:16px;margin-top:24px">Tienda Naranja</h2>
       <p>Omitido (<code>${escapeHtml(tn.reason || 'skipped')}</code>).</p>`;
   }
@@ -100,6 +100,7 @@ function tnBlock(summary) {
       <li>SKUs revisados: <b>${tn.scanned ?? 0}</b></li>
       <li>Actualizados OK: <b>${tn.ok ?? 0}</b></li>
       <li>Fallidos: <b>${tn.fail ?? 0}</b></li>
+      <li>SKUs sin cambio / omitidos: <b>${tn.omittedSkus ?? 0}</b></li>
       <li>Bajas / ocultos (sin stock o sin ficha local): <b>${tn.orphansOff ?? 0}</b></li>
       <li>En catálogo seller: <b>${tn.remoteCount ?? '—'}</b></li>
       <li>Pendientes de alta (Excel): <b>${tn.pendingCreate ?? '—'}</b></li>
@@ -122,7 +123,7 @@ function htmlReport({ ok, label, durationMs, summary, taxonomy, errorMessage, st
     .join('');
 
   const tn = summary && summary.tiendaNaranja;
-  const tnOk = tn && !tn.skipped ? Number(tn.ok) || 0 : null;
+  const tnOk = tn && tn.skipped !== true && !tn.reason ? Number(tn.ok) || 0 : null;
 
   return `
     <div style="font-family:system-ui,sans-serif;max-width:680px">
@@ -163,9 +164,9 @@ async function sendWorkerReportEmail(payload) {
   const ok = payload.ok !== false;
   const tn = payload.summary && payload.summary.tiendaNaranja;
   const tnBit =
-    tn && !tn.skipped
+    tn && tn.skipped !== true && !tn.reason
       ? ` · TN ${tn.ok || 0} ok / ${tn.fail || 0} fail`
-      : tn && tn.skipped
+      : tn && (tn.skipped === true || tn.reason)
         ? ' · TN omitido'
         : '';
   const subject = ok
