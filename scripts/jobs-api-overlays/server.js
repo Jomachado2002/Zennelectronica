@@ -19,7 +19,7 @@ const connectDB = fromBackend('config/db');
 const { syncVisionVipMirrorToMongo } = fromBackend('services/visionVipSyncService');
 const { runTnPriceStockSync } = fromBackend('services/tiendaNaranjaSyncService');
 const { generateCatalogPdfBuffer } = fromBackend('controller/product/catalogController');
-const { setActiveLog, requestLocalCancel, captureConsole } = fromBackend('services/workerLiveLog');
+const { setActiveLog, requestLocalCancel } = fromBackend('services/workerLiveLog');
 const {
   buildTaxonomyBreakdown,
   sendWorkerReportEmail,
@@ -189,7 +189,6 @@ async function runMirror(label, { quick, trigger = 'manual', logId = null }) {
   });
   scrapeJob.logId = log._id;
   setActiveLog(log._id);
-  const restoreConsole = captureConsole();
   console.log(`[jobs-api][${label}] inicio ${scrapeJob.startedAt}${quick ? ' (quick)' : ' (FULL = run-sync --full)'}`);
   const cancelPoll = setInterval(() => {
     getSettings()
@@ -272,7 +271,6 @@ async function runMirror(label, { quick, trigger = 'manual', logId = null }) {
     return { started: true, skipped: false, cancelled: true };
   } finally {
     clearInterval(cancelPoll);
-    await restoreConsole();
     setActiveLog(null);
     await clearCancelFlag().catch(() => {});
     scrapeJob.running = false;
