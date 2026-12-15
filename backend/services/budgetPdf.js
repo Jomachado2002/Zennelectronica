@@ -481,7 +481,7 @@ function renderBudgetPdfBuffer({ budget, authorName, creatorName, logo, gradient
         'Radio Operadores del Chaco 3934',
         'Tel. +595 973 345 284',
         'ventas@zenn.com.py',
-        'RUC 80136342-0'
+        'RUC 80162448-7'
       ];
       const leftBottom = drawParty(doc, fonts, LEFT, y, colW, 'Zenn EAS', company, false);
       const rightBottom = drawParty(doc, fonts, LEFT + colW + colGap, y, colW, 'Cliente', clientLines(budget.client), true);

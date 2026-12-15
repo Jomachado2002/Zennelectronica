@@ -213,7 +213,7 @@ export async function downloadCartQuotePdf({ customer, items, totalLabel }) {
     'Radio Operadores del Chaco 3934',
     'Tel. +595 973 345 284',
     'ventas@zenn.com.py',
-    'RUC 80136342-0'
+    'RUC 80162448-7'
   ];
   const client = [
     customer.name,
